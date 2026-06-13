@@ -1,0 +1,10 @@
+# Credentials — DO NOT commit
+credentials.ps1
+
+# npm cache / node_modules
+node_modules/
+npm-debug.log*
+
+# OS junk
+Thumbs.db
+.DS_Store
