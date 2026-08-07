@@ -21,8 +21,8 @@ Create `~\.config\opencode\opencode.json` with the following content:
       "type": "local",
       "command": ["npx", "-y", "@modelcontextprotocol/server-github"],
       "timeout": 300000,
-      "env": {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": "env:GITHUB_PERSONAL_ACCESS_TOKEN"
+      "environment": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
       }
     },
     "playwright": {
@@ -35,9 +35,9 @@ Create `~\.config\opencode\opencode.json` with the following content:
       "type": "local",
       "command": ["npx", "-y", "mongodb-mcp-server"],
       "timeout": 300000,
-      "env": {
-        "MDB_MCP_API_CLIENT_ID": "env:MDB_MCP_API_CLIENT_ID",
-        "MDB_MCP_API_CLIENT_SECRET": "env:MDB_MCP_API_CLIENT_SECRET"
+      "environment": {
+        "MDB_MCP_API_CLIENT_ID": "{env:MDB_MCP_API_CLIENT_ID}",
+        "MDB_MCP_API_CLIENT_SECRET": "{env:MDB_MCP_API_CLIENT_SECRET}"
       },
       "enabled": true
     },
@@ -57,18 +57,18 @@ Create `~\.config\opencode\opencode.json` with the following content:
       "type": "local",
       "command": ["npx", "-y", "@delorenj/mcp-server-trello"],
       "timeout": 300000,
-      "env": {
-        "TRELLO_API_KEY": "env:TRELLO_API_KEY",
-        "TRELLO_TOKEN": "env:TRELLO_TOKEN"
+      "environment": {
+        "TRELLO_API_KEY": "{env:TRELLO_API_KEY}",
+        "TRELLO_TOKEN": "{env:TRELLO_TOKEN}"
       },
       "enabled": true
     },
     "slack": {
       "type": "local",
       "command": ["npx", "-y", "@modelcontextprotocol/server-slack"],
-      "env": {
-        "SLACK_BOT_TOKEN": "env:SLACK_BOT_TOKEN",
-        "SLACK_TEAM_ID": "env:SLACK_TEAM_ID"
+      "environment": {
+        "SLACK_BOT_TOKEN": "{env:SLACK_BOT_TOKEN}",
+        "SLACK_TEAM_ID": "{env:SLACK_TEAM_ID}"
       },
       "enabled": false
     },
@@ -76,10 +76,10 @@ Create `~\.config\opencode\opencode.json` with the following content:
       "type": "local",
       "command": ["npx", "-y", "taiga-mcp-server"],
       "timeout": 300000,
-      "env": {
-        "TAIGA_API_URL": "env:TAIGA_API_URL",
-        "TAIGA_USERNAME": "env:TAIGA_USERNAME",
-        "TAIGA_PASSWORD": "env:TAIGA_PASSWORD"
+      "environment": {
+        "TAIGA_API_URL": "{env:TAIGA_API_URL}",
+        "TAIGA_USERNAME": "{env:TAIGA_USERNAME}",
+        "TAIGA_PASSWORD": "{env:TAIGA_PASSWORD}"
       },
       "enabled": true
     },
@@ -87,8 +87,8 @@ Create `~\.config\opencode\opencode.json` with the following content:
       "type": "local",
       "command": ["npx", "-y", "figma-developer-mcp", "--stdio"],
       "timeout": 300000,
-      "env": {
-        "FIGMA_API_KEY": "env:FIGMA_TOKEN"
+      "environment": {
+        "FIGMA_API_KEY": "{env:FIGMA_TOKEN}"
       },
       "enabled": true
     }
@@ -318,7 +318,7 @@ This removes the default `Ctrl+P` binding and re-adds it only when you are **not
 │  opencode CLI                                           │
 │  Reads opencode.json → spawns MCP servers via npx -y    │
 │  Passes env vars to each child process:                 │
-│    "env": { "VAR": "env:VAR" }                          │
+│    "environment": { "VAR": "{env:VAR}" }                │
 └────────────────────┬────────────────────────────────────┘
                      │
                      ▼
@@ -336,7 +336,7 @@ This removes the default `Ctrl+P` binding and re-adds it only when you are **not
 |---------|------------------------|
 | `npx -y` downloads packages at startup → timeout | Packages pre-cached by `npm cache add` before opencode starts |
 | Execution policy blocks `npx` | `-ExecutionPolicy Bypass` allows everything |
-| Env vars not available to MCP child processes | `opencode.json` passes them via `"env": { "VAR": "env:VAR" }` |
+| Env vars not available to MCP child processes | `opencode.json` passes them via `"environment": { "VAR": "{env:VAR}" }` |
 | Terminal closes on error | `-NoExit` keeps it open to see error messages |
 
 ### 5.4. The Bootstrap File: `start-opencode.ps1`
@@ -572,15 +572,15 @@ Add this entry inside the `"mcp"` block:
   "type": "remote",
   "url": "https://drivemcp.googleapis.com/mcp/v1",
   "oauth": {
-    "client_id": "env:GOOGLE_CLIENT_ID",
-    "client_secret": "env:GOOGLE_CLIENT_SECRET",
-    "scopes": ["https://www.googleapis.com/auth/drive"]
+    "clientId": "{env:GOOGLE_CLIENT_ID}",
+    "clientSecret": "{env:GOOGLE_CLIENT_SECRET}",
+    "scope": "https://www.googleapis.com/auth/drive"
   },
   "enabled": true
 }
 ```
 
-> **Note:** The `client_id` and `client_secret` reference environment variables (`env:` prefix). OpenCode reads them from the User-level environment variables set by `setup-env.ps1`. The `$GOOGLE_CLIENT_ID` and `$GOOGLE_CLIENT_SECRET` values are stored in `credentials.ps1`.
+> **Note:** `clientId` y `clientSecret` referencian variables de entorno con la sintaxis `{env:...}` (opencode las sustituye al cargar el config). Los valores `$GOOGLE_CLIENT_ID` y `$GOOGLE_CLIENT_SECRET` se guardan en `credentials.ps1`. Este bloque solo se agrega automáticamente por `[S] SET ALL` cuando `$GOOGLE_CLIENT_ID` no está vacío.
 
 The `[S] SET ALL` option in `setup-env.ps1` adds this automatically.
 
@@ -701,15 +701,15 @@ El bloque que se genera en `opencode.json` es:
   "type": "local",
   "command": ["npx", "-y", "figma-developer-mcp", "--stdio"],
   "timeout": 300000,
-  "env": {
-    "FIGMA_API_KEY": "env:FIGMA_TOKEN"
+  "environment": {
+    "FIGMA_API_KEY": "{env:FIGMA_TOKEN}"
   },
   "enabled": true
 }
 ```
 
 > **Nota 1:** El flag `--stdio` es necesario para forzar el transporte stdio en lugar de SSE.
-> **Nota 2:** La clave `"FIGMA_API_KEY"` (izquierda) es el nombre que el servidor MCP espera. El valor `"env:FIGMA_TOKEN"` (derecha) le dice a OpenCode que lea la variable de entorno del sistema llamada `FIGMA_TOKEN`. Así puedes llamarla `FIGMA_TOKEN` en tu sistema y el MCP sigue funcionando.
+> **Nota 2:** La clave `"FIGMA_API_KEY"` (izquierda) es el nombre que el servidor MCP espera. El valor `"{env:FIGMA_TOKEN}"` (derecha) le dice a OpenCode que sustituya la variable de entorno del sistema llamada `FIGMA_TOKEN`. Así puedes llamarla `FIGMA_TOKEN` en tu sistema y el MCP sigue funcionando.
 
 ### 11.4. Verificación
 

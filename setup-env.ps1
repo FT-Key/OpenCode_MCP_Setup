@@ -13,7 +13,8 @@ param(
   [string]$AddMongoURI,
   [string]$MongoURIValue,
   [string]$RemoveMongoURI,
-  [switch]$ListMongoURIs
+  [switch]$ListMongoURIs,
+  [switch]$SetAll
 )
 
 # ============================================================
@@ -28,6 +29,10 @@ if (-not (Test-Path $credsPath)) {
 }
 . $credsPath
 
+# Defaults for optional credentials (not present in credentials.ps1)
+if ($null -eq $GOOGLE_CLIENT_ID) { $GOOGLE_CLIENT_ID = "" }
+if ($null -eq $GOOGLE_CLIENT_SECRET) { $GOOGLE_CLIENT_SECRET = "" }
+
 # Build variables array from credentials.ps1 values
 $vars = @(
   @{ Name = "GITHUB_PERSONAL_ACCESS_TOKEN"; Value = $GITHUB_PERSONAL_ACCESS_TOKEN }
@@ -41,7 +46,9 @@ $vars = @(
   @{ Name = "TAIGA_API_URL";                Value = $TAIGA_API_URL }
   @{ Name = "TAIGA_USERNAME";               Value = $TAIGA_USERNAME }
   @{ Name = "TAIGA_PASSWORD";               Value = $TAIGA_PASSWORD }
-  @{ Name = "FIGMA_TOKEN";                Value = $FIGMA_TOKEN }
+  @{ Name = "FIGMA_TOKEN";                  Value = $FIGMA_TOKEN }
+  @{ Name = "GOOGLE_CLIENT_ID";             Value = $GOOGLE_CLIENT_ID }
+  @{ Name = "GOOGLE_CLIENT_SECRET";         Value = $GOOGLE_CLIENT_SECRET }
 )
 
 # ============================================================
@@ -104,92 +111,111 @@ function Install-OpencodeSetup {
   # --- 1. opencode.json ---
   $opencodeDir = "$env:USERPROFILE\.config\opencode"
   New-Item -ItemType Directory -Path $opencodeDir -Force | Out-Null
-  $opencodeJson = @"
-{
-  "`$schema": "https://opencode.ai/config.json",
-  "experimental": {
-    "mcp_timeout": 300000
-  },
-  "mcp": {
-    "github": {
-      "type": "local",
-      "command": ["npx", "-y", "@modelcontextprotocol/server-github"],
-      "timeout": 300000,
-      "env": {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": "env:GITHUB_PERSONAL_ACCESS_TOKEN"
+
+  $mcp = [ordered]@{}
+
+  $mcp.github = [ordered]@{
+    type        = "local"
+    command     = @("npx", "-y", "@modelcontextprotocol/server-github")
+    timeout     = 300000
+    environment = [ordered]@{ "GITHUB_PERSONAL_ACCESS_TOKEN" = "{env:GITHUB_PERSONAL_ACCESS_TOKEN}" }
+  }
+
+  $mcp.playwright = [ordered]@{
+    type    = "local"
+    command = @("npx", "-y", "@playwright/mcp")
+    timeout = 300000
+    enabled = $true
+  }
+
+  $mcp.MongoDB = [ordered]@{
+    type        = "local"
+    command     = @("npx", "-y", "mongodb-mcp-server")
+    timeout     = 300000
+    environment = [ordered]@{
+      "MDB_MCP_API_CLIENT_ID"     = "{env:MDB_MCP_API_CLIENT_ID}"
+      "MDB_MCP_API_CLIENT_SECRET" = "{env:MDB_MCP_API_CLIENT_SECRET}"
+    }
+    enabled = $true
+  }
+
+  $mcp.context7 = [ordered]@{
+    type    = "remote"
+    url     = "https://mcp.context7.com/mcp"
+    headers = [ordered]@{ "CONTEXT7_API_KEY" = "{env:CONTEXT7_API_KEY}" }
+    enabled = $true
+  }
+
+  $mcp.sentry = [ordered]@{
+    type    = "remote"
+    url     = "https://mcp.sentry.dev/mcp"
+    oauth   = [ordered]@{}
+    enabled = $false
+  }
+
+  $mcp.trello = [ordered]@{
+    type        = "local"
+    command     = @("npx", "-y", "@delorenj/mcp-server-trello")
+    timeout     = 300000
+    environment = [ordered]@{
+      "TRELLO_API_KEY" = "{env:TRELLO_API_KEY}"
+      "TRELLO_TOKEN"   = "{env:TRELLO_TOKEN}"
+    }
+    enabled = $true
+  }
+
+  $mcp.slack = [ordered]@{
+    type        = "local"
+    command     = @("npx", "-y", "@modelcontextprotocol/server-slack")
+    environment = [ordered]@{
+      "SLACK_BOT_TOKEN" = "{env:SLACK_BOT_TOKEN}"
+      "SLACK_TEAM_ID"   = "{env:SLACK_TEAM_ID}"
+    }
+    enabled = $false
+  }
+
+  $mcp.taiga = [ordered]@{
+    type        = "local"
+    command     = @("npx", "-y", "taiga-mcp-server")
+    timeout     = 300000
+    environment = [ordered]@{
+      "TAIGA_API_URL"  = "{env:TAIGA_API_URL}"
+      "TAIGA_USERNAME" = "{env:TAIGA_USERNAME}"
+      "TAIGA_PASSWORD" = "{env:TAIGA_PASSWORD}"
+    }
+    enabled = $true
+  }
+
+  $mcp.figma = [ordered]@{
+    type        = "local"
+    command     = @("npx", "-y", "figma-developer-mcp", "--stdio")
+    timeout     = 300000
+    environment = [ordered]@{ "FIGMA_API_KEY" = "{env:FIGMA_TOKEN}" }
+    enabled     = $true
+  }
+
+  if (-not [string]::IsNullOrWhiteSpace($GOOGLE_CLIENT_ID)) {
+    $mcp."google-drive" = [ordered]@{
+      type    = "remote"
+      url     = "https://drivemcp.googleapis.com/mcp/v1"
+      oauth   = [ordered]@{
+        clientId     = "{env:GOOGLE_CLIENT_ID}"
+        clientSecret = "{env:GOOGLE_CLIENT_SECRET}"
+        scope        = "https://www.googleapis.com/auth/drive"
       }
-    },
-    "playwright": {
-      "type": "local",
-      "command": ["npx", "-y", "@playwright/mcp"],
-      "timeout": 300000,
-      "enabled": true
-    },
-    "MongoDB": {
-      "type": "local",
-      "command": ["npx", "-y", "mongodb-mcp-server"],
-      "timeout": 300000,
-      "env": {
-        "MDB_MCP_API_CLIENT_ID": "env:MDB_MCP_API_CLIENT_ID",
-        "MDB_MCP_API_CLIENT_SECRET": "env:MDB_MCP_API_CLIENT_SECRET"
-      },
-      "enabled": true
-    },
-    "context7": {
-      "type": "remote",
-      "url": "https://mcp.context7.com/mcp",
-      "headers": { "CONTEXT7_API_KEY": "{env:CONTEXT7_API_KEY}" },
-      "enabled": true
-    },
-    "sentry": {
-      "type": "remote",
-      "url": "https://mcp.sentry.dev/mcp",
-      "oauth": {},
-      "enabled": false
-    },
-    "trello": {
-      "type": "local",
-      "command": ["npx", "-y", "@delorenj/mcp-server-trello"],
-      "timeout": 300000,
-      "env": {
-        "TRELLO_API_KEY": "env:TRELLO_API_KEY",
-        "TRELLO_TOKEN": "env:TRELLO_TOKEN"
-      },
-      "enabled": true
-    },
-    "slack": {
-      "type": "local",
-      "command": ["npx", "-y", "@modelcontextprotocol/server-slack"],
-      "env": {
-        "SLACK_BOT_TOKEN": "env:SLACK_BOT_TOKEN",
-        "SLACK_TEAM_ID": "env:SLACK_TEAM_ID"
-      },
-      "enabled": false
-    },
-    "taiga": {
-      "type": "local",
-      "command": ["npx", "-y", "taiga-mcp-server"],
-      "timeout": 300000,
-      "env": {
-        "TAIGA_API_URL": "env:TAIGA_API_URL",
-        "TAIGA_USERNAME": "env:TAIGA_USERNAME",
-        "TAIGA_PASSWORD": "env:TAIGA_PASSWORD"
-      },
-      "enabled": true
-    },
-    "figma": {
-      "type": "local",
-      "command": ["npx", "-y", "figma-developer-mcp", "--stdio"],
-      "timeout": 300000,
-      "env": {
-        "FIGMA_API_KEY": "env:FIGMA_TOKEN"
-      },
-      "enabled": true
+      enabled = $true
     }
   }
-}
-"@
-  $opencodeJson | Set-Content -Path "$opencodeDir\opencode.json" -NoNewline
+
+  $config = [ordered]@{
+    '$schema'      = "https://opencode.ai/config.json"
+    'experimental' = [ordered]@{ mcp_timeout = 300000 }
+    'mcp'          = $mcp
+  }
+
+  $configJson = $config | ConvertTo-Json -Depth 10
+
+  [System.IO.File]::WriteAllText("$opencodeDir\opencode.json", $configJson)
   Write-Host "  ~\.config\opencode\opencode.json [OK]" -ForegroundColor Green
 
   # --- 2. start-opencode.ps1 ---
@@ -216,7 +242,7 @@ Write-Host ""
 Write-Host "Starting opencode..." -ForegroundColor Cyan
 opencode
 '@
-  $scriptContent | Set-Content -Path "$scriptDir\start-opencode.ps1" -NoNewline
+  [System.IO.File]::WriteAllText("$scriptDir\start-opencode.ps1", $scriptContent)
   Write-Host "  $scriptDir\start-opencode.ps1 [OK]" -ForegroundColor Green
 
   # --- 3. VSCode keybindings.json ---
@@ -237,7 +263,7 @@ opencode
 '@
   $keybindingsPath = "$vscodeUserDir\keybindings.json"
   if (-not (Test-Path $keybindingsPath)) {
-    $keybindings | Set-Content -Path $keybindingsPath -NoNewline
+    [System.IO.File]::WriteAllText($keybindingsPath, $keybindings)
     Write-Host "  VSCode keybindings.json [OK]" -ForegroundColor Green
   } else {
     Write-Host "  VSCode keybindings.json [ALREADY EXISTS, check it]" -ForegroundColor Yellow
@@ -269,8 +295,10 @@ opencode
 function Add-UserProfileToPath {
   $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
   $targetDir = $env:USERPROFILE
-  if ($userPath -notlike "*$targetDir*") {
-    [Environment]::SetEnvironmentVariable("Path", "$userPath;$targetDir", "User")
+  $segments = @($userPath -split ';' | Where-Object { $_ -ne '' })
+  if ($segments -notcontains $targetDir) {
+    $newPath = if ([string]::IsNullOrWhiteSpace($userPath)) { $targetDir } else { "$userPath;$targetDir" }
+    [Environment]::SetEnvironmentVariable("Path", $newPath, "User")
     Write-Host "  %USERPROFILE% added to User PATH [OK]" -ForegroundColor Green
   } else {
     Write-Host "  %USERPROFILE% already in PATH [OK]" -ForegroundColor Green
@@ -437,6 +465,18 @@ npm install -g @playwright/mcp @delorenj/mcp-server-trello mongodb-mcp-server @m
 
 Write-Host "Configuring ExecutionPolicy (prevents npx blocking)..." -ForegroundColor Yellow
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force
+
+# ============================================================
+# NON-INTERACTIVE "SET ALL" (for AI / automation)
+# Runs the same steps as menu option [S] without prompting
+# ============================================================
+
+if ($SetAll) {
+  Set-Variables
+  Install-OpencodeSetup
+  Write-Host "`nDone. Close and reopen your terminal / VSCode for changes to take effect." -ForegroundColor Green
+  exit
+}
 
 # ============================================================
 # INTERACTIVE MODE
